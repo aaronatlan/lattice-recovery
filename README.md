@@ -5,6 +5,7 @@
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](requirements.txt)
 [![PyTorch](https://img.shields.io/badge/PyTorch-verifier-EE4C2C?logo=pytorch&logoColor=white)](verifier-2d/verif_train3.py)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-boosting-F7931E?logo=scikitlearn&logoColor=white)](verifier-nd/rank_d.py)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 ![Dimension 2: recovery rate below R_c](docs/figures/verifier_2d.png)
 
