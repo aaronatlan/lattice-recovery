@@ -1,0 +1,18 @@
+.DS_Store
+__pycache__/
+*.pyc
+*.log
+.venv/
+venv/
+
+# Datasets, checkpoints and cluster logs (regenerated from fixed seeds)
+data/
+data2/
+data_verif/
+data_ood/
+logs/
+runs/
+*.pt
+*.npz
+!verifier-2d/results/seed*/probs.npz
+fourier/results/
