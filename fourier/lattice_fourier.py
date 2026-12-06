@@ -476,7 +476,7 @@ def estimate(w: np.ndarray, R: float, B_L: np.ndarray, Lam: float = 1.6, Lam_min
 
     # Side-lobe exclusion radius. The default 4/R can exceed the distance between two neighbouring dual peaks
     # at small R (1.31 for a shear of 0.15, so any R < 3.05) and then erases a peak the basis needs.
-    # 2/R still removes the first three Airy side lobes (at about 0.82/R, 1.33/R and 1.84/R).
+    # 2/R still removes the first three Airy side lobes (maxima at about 0.82/R, 1.34/R and 1.85/R).
     excl = excl_factor / R
     cand, cand_h = local_maxima(G, Lam, Lam_min, 0.8 * thr)
     cands = suppress([(cand[i], cand_h[i]) for i in range(len(cand))], excl)[:15]
