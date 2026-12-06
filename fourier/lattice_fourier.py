@@ -450,7 +450,7 @@ def level_reached(h: float, floor: float) -> float:
 
 
 def estimate(w: np.ndarray, R: float, B_L: np.ndarray, Lam: float = 1.6, Lam_min: float = 0.3,
-             pfa: float = 0.05, oversample: float = 4.0, refine: bool = True) -> Result:
+             pfa: float = 0.05, oversample: float = 4.0, refine: bool = True, excl_factor: float = 4.0) -> Result:
     """The original sequential Fourier algorithm, and the distance to the true lattice L = B_L Z^2.
 
     1. map |M_R| on |lambda| <= Lam (NUFFT, step 1/(4R)), origin excluded (|lambda| < Lam_min);
@@ -474,7 +474,10 @@ def estimate(w: np.ndarray, R: float, B_L: np.ndarray, Lam: float = 1.6, Lam_min
         m = ((G.lx - p[0]) ** 2 + (G.ly - p[1]) ** 2) <= (1.0 / R) ** 2
         hg.append(float(G.A[m].max()) if m.any() else 0.0)
 
-    excl = 4.0 / R
+    # Side-lobe exclusion radius. The default 4/R can exceed the distance between two neighbouring dual peaks
+    # at small R (1.31 for a shear of 0.15, so any R < 3.05) and then erases a peak the basis needs.
+    # 2/R still removes the first three Airy side lobes (at about 0.82/R, 1.33/R and 1.84/R).
+    excl = excl_factor / R
     cand, cand_h = local_maxima(G, Lam, Lam_min, 0.8 * thr)
     cands = suppress([(cand[i], cand_h[i]) for i in range(len(cand))], excl)[:15]
     detected_grid = [(p, h) for p, h in cands if h >= thr]
