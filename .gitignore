@@ -14,5 +14,4 @@ logs/
 runs/
 *.pt
 *.npz
-!verifier-2d/results/seed*/probs.npz
 fourier/results/

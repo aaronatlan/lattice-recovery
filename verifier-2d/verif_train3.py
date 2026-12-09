@@ -1,21 +1,19 @@
 """Neural verifier: scores the candidate lattices of a map jointly, with an option to abstain.
 
-Inputs (data_verif/*.npz from verif_data.py): three 32 × 32 histograms in the coordinates of each candidate lattice,
-and the scalar features. Design:
+This file holds the model (SetScorer), the listwise loss, the targets and the symmetry augmentation used by train.py,
+which trains the final verifier on the ragged data of gen_data.py. Design:
 1. **The candidates of a map see each other.** Attention is permutation-equivariant, the right
-   symmetry for a set whose order is arbitrary. Each candidate is encoded (CNN + MLP),
-   then 2 transformer layers (pre-norm, LayerNorm) mix the candidates of the map.
+   symmetry for a set whose order is arbitrary. Each candidate is encoded (CNN on three 32 x 32 histograms in the
+   coordinates of the candidate lattice, MLP on the scalar features), then 2 transformer layers (pre-norm,
+   LayerNorm) mix the candidates of the map.
 2. **A "none of them" option**: one extra learned token. Without it, the softmax forces the probability to spread
-   over the candidates even when none is right (~1% of maps), and the confidence is not calibrated
+   over the candidates even when none is right, and the confidence is not calibrated
    (cross-entropy rewards calibration when every outcome is modeled).
 3. **Kaiming initialization** for layers followed by ReLU, and **gradient clipping**.
-4. **Honest validation**: 10% of the training maps, held out with a fixed seed (the same
-   for every model of an ensemble). The certification threshold is chosen on validation to target 1% and 5% of
-   wrong lattices, then applied as is to the test set. Standard errors √(p(1 − p)/M) and a calibration table.
-5. **Ensembles**: --seed changes the initialization and the order; validation and test probabilities
-   are saved for verif_ensemble3.py.
-6. **Amount of data**: --nmaps limits the number of training maps, to plot
-   performance against data size.
+4. **Symmetry augmentation**: the 8 symmetries of the square, applied to the histograms and to the features.
+
+main() below trains the same model on the fixed-size format of verif_data.py (72 candidates per map, threshold on
+10% of the training maps). It is kept for small local experiments; the reported results come from train.py.
 Variants: --no-set (no transformer across candidates), --inputs both | img | scalars.
 
 Usage: python3 verif_train3.py --train data_verif/train.npz --test data_verif/test.npz --out results/seed0 --seed 0
@@ -51,7 +49,7 @@ class Encoder(nn.Module):
             self.mlp = nn.Sequential(nn.Linear(n_sc, 64), nn.ReLU(inplace=True), nn.Linear(64, 64), nn.ReLU(inplace=True))
             dim += 64
         self.proj = nn.Linear(dim, d)
-        for m in self.modules():                                   # Kaiming (6.7960, lec 8)
+        for m in self.modules():  # Kaiming
             if isinstance(m, (nn.Conv2d, nn.Linear)):
                 nn.init.kaiming_normal_(m.weight, nonlinearity="relu")
                 nn.init.zeros_(m.bias)
