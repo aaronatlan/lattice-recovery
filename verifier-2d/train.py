@@ -11,8 +11,11 @@ Three separate sets with their own seeds:
   that it is fixed before the test set is looked at.
 Probabilities are saved in ragged form (p_none [M], p [C]) in probs_<set>.npz.
 
+With --extra, the four likelihood features of likelihood.py are appended to the scalar features of each candidate
+(the final model uses them).
+
 Usage: python3 train.py --train data/train.npz --val data/val.npz --pred data/calib.npz data/test.npz \
-          --seed 0 --out results/seed0
+          --extra features --seed 0 --out results/seed0
 """
 import argparse, os, sys, time
 import numpy as np
@@ -28,14 +31,21 @@ from verif_train import device, SWAP  # noqa: E402
 class Ragged:
     """Ragged data file (gen_data.py); batch(idx) returns tensors padded to the largest candidate count of the batch."""
 
-    def __init__(self, path, mu=None, sd=None):
+    def __init__(self, path, mu=None, sd=None, extra=None):
         d = np.load(path)
         self.img = torch.from_numpy(d["img"])
         sc = torch.from_numpy(d["sc"])
+        scal = [str(s) for s in d["scal"]]
+        if extra:                                    # likelihood features (likelihood.py), same candidate order
+            name = os.path.splitext(os.path.basename(path))[0]
+            e = np.load(os.path.join(extra, f"{name}.npz"))
+            assert len(e["x"]) == len(sc), (path, len(e["x"]), len(sc))
+            sc = torch.cat([sc, torch.from_numpy(e["x"].astype(np.float32))], 1)
+            scal += [str(s) for s in e["names"]]
         self.y = torch.from_numpy(d["y"])
         self.off = d["off"]
         self.meta = d["meta"]
-        self.scal = [str(s) for s in d["scal"]]
+        self.scal = scal
         self.M = len(self.off) - 1
         if mu is None:
             mu, sd = sc.mean(0), sc.std(0) + 1e-6
@@ -90,6 +100,7 @@ def main():
     ap.add_argument("--bs", type=int, default=16, help="maps per batch")
     ap.add_argument("--lr", type=float, default=5e-4)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--extra", default=None, help="folder of likelihood features (likelihood.py build), <set name>.npz")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
@@ -99,8 +110,8 @@ def main():
     def say(s):
         print(s, flush=True); log.write(s + "\n"); log.flush()
 
-    tr = Ragged(args.train)
-    va = Ragged(args.val, tr.mu, tr.sd)
+    tr = Ragged(args.train, extra=args.extra)
+    va = Ragged(args.val, tr.mu, tr.sd, extra=args.extra)
     torch.manual_seed(args.seed); np.random.seed(args.seed)
     swap_idx = [(tr.scal.index(a), tr.scal.index(b)) for a, b in SWAP]
     net = SetScorer(len(tr.scal)).to(dev)
@@ -134,7 +145,7 @@ def main():
     net.load_state_dict(c["state"])
     say(f"selected model: epoch {c['epoch']}, validation loss {c['val']:.4f}")
     for path in args.pred:
-        ds = Ragged(path, tr.mu, tr.sd)
+        ds = Ragged(path, tr.mu, tr.sd, extra=args.extra)
         pn, pc = predict(net, ds, dev)
         name = os.path.splitext(os.path.basename(path))[0]
         np.savez(os.path.join(args.out, f"probs_{name}.npz"), p_none=pn, p=pc, data=os.path.abspath(path))

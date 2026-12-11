@@ -30,10 +30,10 @@ which peaks on the dual lattice $L^*$, with heights $\varphi(\lambda) = e^{-\pi^
 | Method | $0.4$ to $1\,R_c$, at most 1% wrong | $0.4$ to $1\,R_c$, always answers | At $0.5\,R_c$, at most 1% wrong | At $0.3\,R_c$, at most 1% wrong |
 |---|---:|---:|---:|---:|
 | Original Fourier algorithm | | 31.7% | | |
-| **Fourier + neural verifier** | **89.3%** (0.9% wrong) | **93.7%** | **82.0%** | **31.2%** |
+| **Fourier + neural verifier** | **93.1%** (1.0% wrong) | **95.3%** | **88.2%** | **42.6%** |
 | Ceiling (true lattice among the candidates) | | 97.2% | 96.1% | 69.5% |
 
-The confidence threshold is fixed on a separate calibration set covering the whole range, then applied unchanged to the test set (5-95% bootstrap interval of the main result: 88.4 to 90.2% right, 0.6 to 1.2% wrong). At $0.3\,R_c$ there are only about 64 points in the window and the true lattice is often not even among the candidates: the verifier then abstains. Details per radius in [`verifier-2d/`](verifier-2d/).
+The confidence threshold is fixed on a separate calibration set covering the whole range, then applied unchanged to the test set (5-95% bootstrap interval of the main result: 92.4 to 93.7% right, 0.7 to 1.3% wrong). At $0.3\,R_c$ there are only about 64 points in the window and the true lattice is often not even among the candidates: the verifier then abstains. Details per radius in [`verifier-2d/`](verifier-2d/).
 
 **Dimension $d$**, at equal signal-to-floor ratio $\rho = (R/R_c)^{d/2}$ from 0.6 to 1:
 
@@ -55,6 +55,9 @@ flowchart LR
     M --> C[~150 candidate lattices<br/>search tree over peaks,<br/>covolume constraints,<br/>duplicates merged]
     C --> F[per candidate:<br/>14 scalar features +<br/>3 histograms in u = T⁻¹w]
     W --> F
+    W --> LK[per candidate:<br/>EM refinement +<br/>one-point-per-site likelihood]
+    C --> LK
+    LK --> V
     F --> V[neural verifier<br/>CNN + MLP encoder,<br/>transformer across candidates,<br/>'none of them' token]
     V --> D{confidence ≥<br/>threshold?}
     D -- yes --> T[answer T]
@@ -62,8 +65,8 @@ flowchart LR
 ```
 
 1. **Fourier map and candidates.** Compute $z(\lambda) = S(\lambda)/\sqrt{N}$ on a grid with a Gaussian-gridding NUFFT, refine local maxima with Newton's method on the exact sum, and build candidate lattices from a $20 \times 10$ search tree over the highest peaks. Candidates within $d_F < 0.02$ of each other are merged, which leaves about 150 distinct candidates per map. Lattice geometry prunes the tree: the first dual vector satisfies the Hermite bound, the second lies in a thin band fixed by the covolume, which is read from the point density.
-2. **Features per candidate.** 14 scalar features, from the Fourier side (peak heights and phases at the basis vectors and their sums), from real space (a one-point-per-site matching between $W$ and the candidate lattice), and the number of merged copies. Also 3 histograms of size $32 \times 32$ in candidate coordinates $u = T^{-1} w$: residuals mod 1, neighbor differences, and matching residuals. If the candidate is right, these look the same for every lattice ($\mathbb{Z}^2$ plus noise, one point per site), so the change of coordinates does the equivariance work and the network learns a single question.
-3. **Verifier.** A CNN on the histograms and an MLP on the features encode each candidate. Two transformer layers let the candidates of one map interact (permutation-equivariant), and an extra learned "none of them" token allows abstention and keeps the confidence calibrated. Listwise softmax loss over the candidates of a map, 8-fold square-symmetry augmentation, ensemble of 3 seeds, trained on $R/R_c$ from 0.3 to 1. The answer is the most probable candidate, and its confidence is the total probability of the candidates within $d_F < 0.1$ of it (the same lattice up to the label tolerance). A threshold on this confidence, chosen on a separate calibration set, decides between answering and abstaining.
+2. **Features per candidate.** 14 scalar features, from the Fourier side (peak heights and phases at the basis vectors and their sums), from real space (a one-point-per-site matching between $W$ and the candidate lattice), and the number of merged copies. Four more come from the likelihood of the cloud under the candidate: EM refines the candidate and the noise level $a$, then the log-likelihood with one point per site (best assignment) is computed. The likelihood alone picks the right candidate more often than the network, but its confidence is poor. Given as input, it lets the verifier pick as well and stay calibrated (+2.7 points at 1% wrong over the same verifier without it). Also 3 histograms of size $32 \times 32$ in candidate coordinates $u = T^{-1} w$: residuals mod 1, neighbor differences, and matching residuals. If the candidate is right, these look the same for every lattice ($\mathbb{Z}^2$ plus noise, one point per site), so the change of coordinates does the equivariance work and the network learns a single question.
+3. **Verifier.** A CNN on the histograms and an MLP on the features encode each candidate. Two transformer layers let the candidates of one map interact (permutation-equivariant), and an extra learned "none of them" token allows abstention and keeps the confidence calibrated. Listwise softmax loss over the candidates of a map, 8-fold square-symmetry augmentation, ensemble of 3 seeds, trained on 32,000 maps with $R/R_c$ from 0.3 to 1. The answer is the most probable candidate, and its confidence is the total probability of the candidates within $d_F < 0.1$ of it (the same lattice up to the label tolerance). A threshold on this confidence, chosen on a separate calibration set, decides between answering and abstaining.
 
 In dimension $d$, the same pipeline uses LLL reduction, a Hermite / Minkowski-constrained beam search over peaks, an EM refinement of each candidate (maximum likelihood with latent sites), and gradient-boosted trees as the verifier, with a second-stage certifier that decides whether to answer.
 
@@ -74,7 +77,7 @@ The three folders must stay side by side: scripts add `../fourier` (and `../veri
 | Folder | Contents | Key files |
 |---|---|---|
 | [`fourier/`](fourier/) | Core library: simulation, NUFFT Fourier map, peak refinement, lattice distance, the original sequential algorithm, noise floor and $R_c$ | `lattice_fourier.py`, `validate.py`, `run_mc.py` |
-| [`verifier-2d/`](verifier-2d/) | Learned method in dimension 2: candidates, matching, features, neural verifier, decision rule | `gen_data.py` (candidates, features), `rule_match.py` (matching), `verif_train3.py` (model), `train.py`, `decision.py`, `evaluate.py` |
+| [`verifier-2d/`](verifier-2d/) | Learned method in dimension 2: candidates, matching, features, neural verifier, decision rule | `gen_data.py` (candidates, features), `likelihood.py` (likelihood features), `rule_match.py` (matching), `verif_train3.py` (model), `train.py`, `decision.py`, `evaluate.py` |
 | [`verifier-nd/`](verifier-nd/) | Extension to $\mathbb{R}^d$ ($d = 3, 4$) | `latd.py` (core), `propose.py` (candidates, EM, features), `data_d.py`, `rank_d.py`, `test_latd.py` |
 | [`docs/figures/`](docs/figures/) | Figures of this README | built by `verifier-2d/make_figures.py` and `verifier-nd/make_figures_d.py` |
 
@@ -100,18 +103,22 @@ cd verifier-nd && python3 make_figures_d.py && cd ..
 
 ```bash
 cd verifier-2d
-for split in train:16000 val:1600 calib:6400 test:6400; do
+for split in train:32000 val:1600 calib:6400 test:6400; do
   python3 gen_data.py --split ${split%:*} --n ${split#*:} --workers 16 --out data/${split%:*}
+  python3 likelihood.py compute --data data/${split%:*}.npz --split ${split%:*} --n ${split#*:} --workers 16 \
+    --out features/raw/${split%:*}
+  python3 likelihood.py build --data data/${split%:*}.npz --raw features/raw/${split%:*} --out features
 done
 python3 baseline.py --split test --n 6400 --workers 16 --out results/baseline/test.jsonl
 for s in 0 1 2; do
-  python3 train.py --train data/train.npz --val data/val.npz --pred data/calib.npz data/test.npz --seed $s --out results/seed$s
+  python3 train.py --train data/train.npz --val data/val.npz --pred data/calib.npz data/test.npz --extra features \
+    --seed $s --out results/seed$s
 done
 python3 evaluate.py --runs results/seed0 results/seed1 results/seed2 --calib data/calib.npz --test data/test.npz \
   --baseline results/baseline/test.jsonl --out results/ensemble
 ```
 
-Training needs a GPU for the full data set (it runs on CPU for small ones). Data generation is CPU only and parallel. In dimension $d$, `verifier-nd/submit_stage.sh` chains `data_d.py` and `rank_d.py` the same way.
+Training needs a GPU for the full data set (it runs on CPU for small ones). Data generation and the likelihood features are CPU only and parallel (the likelihood takes about 3.5 s per map). In dimension $d$, `verifier-nd/submit_stage.sh` chains `data_d.py` and `rank_d.py` the same way.
 
 ## Data and results
 
