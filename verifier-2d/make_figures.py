@@ -27,13 +27,13 @@ def main():
     THR_1PCT = json.load(open(os.path.join(res, "thresholds.json")))["0.01"]
     by = {f: [r for r in recs if abs(r["f"] - f) < 1e-9] for f in F}
     curves = [
-        ("Ceiling: true lattice among the candidates", [np.mean([r["cover"] for r in by[f]]) for f in F],
+        ("Ceiling: true lattice among the refined candidates", [np.mean([r["cover"] for r in by[f]]) for f in F],
          dict(color=INK2, ls="--", lw=1.8, marker="o", ms=4)),
         ("Original Fourier algorithm", [np.mean([r["base"] < EPS for r in by[f]]) for f in F],
          dict(color="#eb6834", lw=2.2, marker="o", ms=6, mec=SURF)),
-        ("Fourier + neural verifier, always answers", [np.mean([r["d"] == 0 for r in by[f]]) for f in F],
+        ("Fourier + refinement + verifier, always answers", [np.mean([r["d"] == 0 for r in by[f]]) for f in F],
          dict(color="#2a78d6", lw=2.2, marker="o", ms=6, mec=SURF)),
-        ("Fourier + neural verifier, certified (≤ 1% wrong target)",
+        ("Fourier + refinement + verifier, certified (≤ 1% wrong target)",
          [np.mean([r["Z"] >= THR_1PCT and r["d"] == 0 for r in by[f]]) for f in F],
          dict(color="#2a78d6", lw=2, ls=(0, (4, 2)), marker="s", ms=5)),
     ]
